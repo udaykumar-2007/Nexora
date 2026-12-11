@@ -7,7 +7,6 @@ import ProtectedRoute from './components/ProtectedRoute.jsx';
 import AppLayout from './layouts/AppLayout.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import RegisterPage from './pages/RegisterPage.jsx';
-import VerifyOtpPage from './pages/VerifyOtpPage.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import ChatPage from './pages/ChatPage.jsx';
 import DocumentAIPage from './pages/DocumentAIPage.jsx';
@@ -59,7 +58,6 @@ export default function App() {
                   </PublicOnlyRoute>
                 }
               />
-              <Route path="/verify-otp" element={<VerifyOtpPage />} />
 
               <Route
                 path="/"

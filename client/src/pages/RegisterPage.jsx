@@ -47,16 +47,14 @@ export default function RegisterPage() {
 
     setSubmitting(true);
     try {
-      const res = await register({
+      await register({
         name: name.trim(),
         email: email.trim(),
         password,
         confirmPassword,
       });
-      toast.success('Verification OTP sent to your email');
-      navigate('/verify-otp', {
-        state: { email: res.email || email.trim(), cooldown: res.resendCooldownSeconds || 60 },
-      });
+      toast.success('Account created! Welcome to Nexora AI');
+      navigate('/dashboard');
     } catch (err) {
       setErrorMsg(err.friendlyMessage || 'Registration failed. Please check your details.');
     } finally {
@@ -195,7 +193,7 @@ export default function RegisterPage() {
               disabled={submitting}
               className="w-full mt-2 py-2.5 px-4 rounded-xl font-semibold text-sm text-white bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 shadow-glow flex items-center justify-center gap-2 transition disabled:opacity-60"
             >
-              <span>{submitting ? 'Sending Verification OTP...' : 'Create Account'}</span>
+              <span>{submitting ? 'Creating Account...' : 'Create Account'}</span>
               {!submitting && <ArrowRight className="w-4 h-4" />}
             </button>
           </form>

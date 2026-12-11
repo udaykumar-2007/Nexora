@@ -8,24 +8,13 @@ import { env, getIntegrationStatus } from '../config/env.js';
 import { AppError } from '../middleware/errorMiddleware.js';
 import { AUTH_COOKIE_NAME, getCookieOptions } from '../middleware/authMiddleware.js';
 import { evaluatePassword } from '../utils/passwordValidator.js';
-import { generateNumericOtp, hashOtp, verifyOtpHash } from '../utils/otpGenerator.js';
-import { sendVerificationOtpEmail } from '../services/emailService.js';
 import { getUserUsageStats } from '../utils/usageStats.js';
-
-const OTP_EXPIRY_MINUTES = 10;
-const RESEND_COOLDOWN_SECONDS = 60;
-const MAX_OTP_ATTEMPTS = 5;
 
 const registerSchema = z.object({
   name: z.string().trim().min(2, 'Full name must be at least 2 characters.').max(80),
   email: z.string().trim().email('Please provide a valid email address.').toLowerCase(),
   password: z.string().min(8, 'Password must be at least 8 characters.'),
   confirmPassword: z.string(),
-});
-
-const verifyOtpSchema = z.object({
-  email: z.string().trim().email('Valid email is required.').toLowerCase(),
-  otp: z.string().trim().regex(/^\d{6}$/, 'Verification code must be 6 digits.'),
 });
 
 const loginSchema = z.object({
@@ -65,169 +54,25 @@ export const register = async (req, res, next) => {
     }
 
     const existingUser = await User.findOne({ email });
-    if (existingUser && existingUser.isVerified) {
+    if (existingUser) {
       return next(new AppError('An account with this email already exists.', 409, 'EMAIL_EXISTS'));
     }
 
     const passwordHash = await bcrypt.hash(password, 12);
-    const otp = generateNumericOtp(6);
-    const otpHash = hashOtp(otp, email);
-    const otpExpiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
-
-    let user = existingUser;
-    if (user) {
-      user.name = name;
-      user.passwordHash = passwordHash;
-      user.otpHash = otpHash;
-      user.otpExpiresAt = otpExpiresAt;
-      user.otpAttempts = 0;
-      user.otpLastSentAt = new Date();
-      await user.save();
-    } else {
-      user = await User.create({
-        name,
-        email,
-        passwordHash,
-        isVerified: false,
-        otpHash,
-        otpExpiresAt,
-        otpAttempts: 0,
-        otpLastSentAt: new Date(),
-      });
-    }
-
-    await sendVerificationOtpEmail({
-      to: email,
+    const user = await User.create({
       name,
-      otp,
-      expiresMinutes: OTP_EXPIRY_MINUTES,
-    });
-
-    res.status(201).json({
-      success: true,
-      message: 'Verification OTP sent to your email. Please enter the 6-digit code to activate your account.',
       email,
-      expiresInMinutes: OTP_EXPIRY_MINUTES,
-      resendCooldownSeconds: RESEND_COOLDOWN_SECONDS,
+      passwordHash,
+      isVerified: true,
     });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const verifyOtp = async (req, res, next) => {
-  try {
-    const parsed = verifyOtpSchema.safeParse(req.body);
-    if (!parsed.success) {
-      return next(new AppError(parsed.error.errors[0].message, 400, 'VALIDATION_ERROR'));
-    }
-
-    const { email, otp } = parsed.data;
-    const user = await User.findOne({ email });
-
-    if (!user) {
-      return next(new AppError('No pending registration found for this email.', 404, 'USER_NOT_FOUND'));
-    }
-
-    if (user.isVerified) {
-      return next(new AppError('This email is already verified. Please log in.', 400, 'ALREADY_VERIFIED'));
-    }
-
-    if (!user.otpHash || !user.otpExpiresAt) {
-      return next(new AppError('No active OTP found. Please request a new verification code.', 400, 'OTP_MISSING'));
-    }
-
-    if (user.otpAttempts >= MAX_OTP_ATTEMPTS) {
-      return next(
-        new AppError('Maximum OTP verification attempts exceeded. Please request a new code.', 429, 'OTP_LOCKED')
-      );
-    }
-
-    if (user.otpExpiresAt.getTime() < Date.now()) {
-      return next(new AppError('Verification code has expired. Please request a new code.', 400, 'OTP_EXPIRED'));
-    }
-
-    const isMatch = verifyOtpHash(otp, user.otpHash, email);
-    if (!isMatch) {
-      user.otpAttempts += 1;
-      await user.save();
-      const remaining = Math.max(0, MAX_OTP_ATTEMPTS - user.otpAttempts);
-      return next(
-        new AppError(
-          `Invalid verification code. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`,
-          400,
-          'INVALID_OTP'
-        )
-      );
-    }
-
-    user.isVerified = true;
-    user.otpHash = null;
-    user.otpExpiresAt = null;
-    user.otpAttempts = 0;
-    await user.save();
 
     const token = signAuthToken(user._id);
     res.cookie(AUTH_COOKIE_NAME, token, getCookieOptions());
 
-    res.json({
+    res.status(201).json({
       success: true,
-      message: 'Email verified successfully. Welcome to Nexora AI!',
+      message: 'Account created successfully. Welcome to Nexora AI!',
       user: user.toSafeJSON(),
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-export const resendOtp = async (req, res, next) => {
-  try {
-    const email = String(req.body?.email || '').trim().toLowerCase();
-    if (!email || !z.string().email().safeParse(email).success) {
-      return next(new AppError('Please provide a valid email address.', 400, 'VALIDATION_ERROR'));
-    }
-
-    const user = await User.findOne({ email });
-    if (!user) {
-      return next(new AppError('No account found with this email address.', 404, 'USER_NOT_FOUND'));
-    }
-    if (user.isVerified) {
-      return next(new AppError('This email is already verified. Please log in.', 400, 'ALREADY_VERIFIED'));
-    }
-
-    if (user.otpLastSentAt) {
-      const elapsedSeconds = Math.floor((Date.now() - user.otpLastSentAt.getTime()) / 1000);
-      if (elapsedSeconds < RESEND_COOLDOWN_SECONDS) {
-        const waitSeconds = RESEND_COOLDOWN_SECONDS - elapsedSeconds;
-        return next(
-          new AppError(
-            `Please wait ${waitSeconds} seconds before requesting another verification code.`,
-            429,
-            'OTP_COOLDOWN',
-            { retryAfterSeconds: waitSeconds }
-          )
-        );
-      }
-    }
-
-    const otp = generateNumericOtp(6);
-    user.otpHash = hashOtp(otp, email);
-    user.otpExpiresAt = new Date(Date.now() + OTP_EXPIRY_MINUTES * 60 * 1000);
-    user.otpAttempts = 0;
-    user.otpLastSentAt = new Date();
-    await user.save();
-
-    await sendVerificationOtpEmail({
-      to: email,
-      name: user.name,
-      otp,
-      expiresMinutes: OTP_EXPIRY_MINUTES,
-    });
-
-    res.json({
-      success: true,
-      message: 'A new verification OTP has been sent to your email.',
-      resendCooldownSeconds: RESEND_COOLDOWN_SECONDS,
     });
   } catch (error) {
     next(error);
@@ -251,17 +96,6 @@ export const login = async (req, res, next) => {
     const passwordValid = await bcrypt.compare(password, user.passwordHash);
     if (!passwordValid) {
       return next(new AppError('Invalid email or password.', 401, 'INVALID_CREDENTIALS'));
-    }
-
-    if (!user.isVerified) {
-      return next(
-        new AppError(
-          'Your email address has not been verified yet. Please verify with your OTP code.',
-          403,
-          'EMAIL_NOT_VERIFIED',
-          { email: user.email }
-        )
-      );
     }
 
     const token = signAuthToken(user._id);

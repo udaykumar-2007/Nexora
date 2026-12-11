@@ -1,8 +1,6 @@
 import { Router } from 'express';
 import {
   register,
-  verifyOtp,
-  resendOtp,
   login,
   logout,
   getMe,
@@ -11,13 +9,11 @@ import {
   deleteAccount,
 } from '../controllers/authController.js';
 import { protect } from '../middleware/authMiddleware.js';
-import { authLimiter, otpLimiter } from '../middleware/rateLimitMiddleware.js';
+import { authLimiter } from '../middleware/rateLimitMiddleware.js';
 
 const router = Router();
 
 router.post('/register', authLimiter, register);
-router.post('/verify-otp', authLimiter, verifyOtp);
-router.post('/resend-otp', otpLimiter, resendOtp);
 router.post('/login', authLimiter, login);
 router.post('/logout', logout);
 

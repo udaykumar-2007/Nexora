@@ -15,12 +15,10 @@ export default function LoginPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
-  const [unverifiedEmail, setUnverifiedEmail] = useState('');
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     setErrorMsg('');
-    setUnverifiedEmail('');
 
     if (!email.trim() || !password) {
       setErrorMsg('Please enter both your email address and password.');
@@ -33,12 +31,8 @@ export default function LoginPage() {
       toast.success('Welcome back to Nexora AI');
       navigate('/dashboard');
     } catch (err) {
-      const code = err?.response?.data?.code;
       const msg = err.friendlyMessage || 'Login failed. Please check your credentials.';
       setErrorMsg(msg);
-      if (code === 'EMAIL_NOT_VERIFIED') {
-        setUnverifiedEmail(err?.response?.data?.details?.email || email.trim());
-      }
     } finally {
       setSubmitting(false);
     }
@@ -72,17 +66,8 @@ export default function LoginPage() {
 
         <div className="rounded-2xl bg-white dark:bg-[#171D29] border border-slate-200 dark:border-white/10 shadow-xl p-6 sm:p-8">
           {errorMsg && (
-            <div className="mb-5 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-sm text-rose-600 dark:text-rose-300 space-y-2">
+            <div className="mb-5 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/25 text-sm text-rose-600 dark:text-rose-300">
               <p>{errorMsg}</p>
-              {unverifiedEmail && (
-                <button
-                  type="button"
-                  onClick={() => navigate('/verify-otp', { state: { email: unverifiedEmail } })}
-                  className="text-xs font-semibold underline text-violet-600 dark:text-cyan-400"
-                >
-                  Verify {unverifiedEmail} now &rarr;
-                </button>
-              )}
             </div>
           )}
 

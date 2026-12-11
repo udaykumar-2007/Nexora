@@ -4,7 +4,6 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import { evaluatePassword } from '../utils/passwordValidator.js';
-import { generateNumericOtp, hashOtp, verifyOtpHash } from '../utils/otpGenerator.js';
 import { chunkText, extractTextFromCodeFile, extractTextFromDocument } from '../utils/fileParser.js';
 import { extractKeywords } from '../services/memoryService.js';
 
@@ -25,16 +24,6 @@ test('evaluatePassword enforces all complexity rules and computes strength level
   const veryStrong = evaluatePassword('Example@12345');
   assert.equal(veryStrong.isValid, true);
   assert.equal(veryStrong.strength, 'Very Strong');
-});
-
-test('OTP generation, HMAC hashing, and verification work accurately', () => {
-  const otp = generateNumericOtp(6);
-  assert.match(otp, /^\d{6}$/);
-
-  const hash = hashOtp(otp, 'User@Example.com');
-  assert.equal(verifyOtpHash(otp, hash, 'user@example.com'), true);
-  assert.equal(verifyOtpHash('000000', hash, 'user@example.com'), otp === '000000');
-  assert.equal(verifyOtpHash(otp, hash, 'other@example.com'), false);
 });
 
 test('chunkText splits large text cleanly with overlap', () => {

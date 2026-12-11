@@ -43,18 +43,8 @@ export const AuthProvider = ({ children }) => {
 
   const register = async (payload) => {
     const { data } = await api.post('/auth/register', payload);
-    return data;
-  };
-
-  const verifyOtp = async ({ email, otp }) => {
-    const { data } = await api.post('/auth/verify-otp', { email, otp });
     setUser(data.user);
     await refreshMe();
-    return data;
-  };
-
-  const resendOtp = async (email) => {
-    const { data } = await api.post('/auth/resend-otp', { email });
     return data;
   };
 
@@ -87,8 +77,6 @@ export const AuthProvider = ({ children }) => {
         refreshMe,
         login,
         register,
-        verifyOtp,
-        resendOtp,
         logout,
         updateProfile,
       }}

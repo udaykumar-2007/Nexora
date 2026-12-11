@@ -36,12 +36,6 @@ export const protect = async (req, res, next) => {
       return next(new AppError('Account not found. Please log in again.', 401, 'UNAUTHORIZED'));
     }
 
-    if (!user.isVerified) {
-      return next(
-        new AppError('Please verify your email address before accessing this workspace.', 403, 'EMAIL_NOT_VERIFIED')
-      );
-    }
-
     req.user = user;
     next();
   } catch (error) {

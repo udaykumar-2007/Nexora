@@ -25,18 +25,6 @@ export const authLimiter = rateLimit({
   },
 });
 
-export const otpLimiter = rateLimit({
-  windowMs: 10 * 60 * 1000,
-  max: 10,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: {
-    success: false,
-    code: 'OTP_RATE_LIMIT',
-    message: 'Too many OTP requests. Please wait a few minutes before requesting another code.',
-  },
-});
-
 export const aiLimiter = rateLimit({
   windowMs: 1 * 60 * 1000,
   max: 30,
