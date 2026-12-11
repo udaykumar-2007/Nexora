@@ -1,3 +1,4 @@
+import axios from 'axios';
 import nodemailer from 'nodemailer';
 import { env } from '../config/env.js';
 import { AppError } from '../middleware/errorMiddleware.js';
@@ -18,6 +19,9 @@ const getTransporter = () => {
       host: env.smtpHost,
       port: env.smtpPort,
       secure: env.smtpPort === 465,
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000,
       auth: {
         user: env.smtpUser,
         pass: env.smtpPass,
@@ -29,7 +33,9 @@ const getTransporter = () => {
 };
 
 export const sendVerificationOtpEmail = async ({ to, name, otp, expiresMinutes = 10 }) => {
-  const transporter = getTransporter();
+  const resendApiKey = process.env.RESEND_API_KEY || '';
+  const subject = `${otp} is your Nexora AI verification code`;
+  const text = `Hi ${name || 'there'}, your Nexora AI verification code is ${otp}. It expires in ${expiresMinutes} minutes.`;
 
   const html = `
     <div style="font-family: 'Inter', Arial, sans-serif; max-width: 520px; margin: 0 auto; background: #0B0D12; color: #F8FAFC; padding: 32px; border-radius: 16px; border: 1px solid #1E293B;">
@@ -52,17 +58,45 @@ export const sendVerificationOtpEmail = async ({ to, name, otp, expiresMinutes =
     </div>
   `;
 
+  if (resendApiKey) {
+    try {
+      await axios.post(
+        'https://api.resend.com/emails',
+        {
+          from: env.emailFrom || 'Nexora AI <onboarding@resend.dev>',
+          to: [to],
+          subject,
+          text,
+          html,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${resendApiKey}`,
+            'Content-Type': 'application/json',
+          },
+          timeout: 10000,
+        }
+      );
+      return;
+    } catch (error) {
+      const apiMsg = error?.response?.data?.message || error.message;
+      throw new AppError(`Failed to send verification email (${apiMsg}).`, 502, 'EMAIL_SEND_FAILED');
+    }
+  }
+
+  const transporter = getTransporter();
+
   try {
     await transporter.sendMail({
       from: env.emailFrom,
       to,
-      subject: `${otp} is your Nexora AI verification code`,
-      text: `Hi ${name || 'there'}, your Nexora AI verification code is ${otp}. It expires in ${expiresMinutes} minutes.`,
+      subject,
+      text,
       html,
     });
   } catch (error) {
     throw new AppError(
-      `Failed to send verification email via SMTP (${error.message}). Check your SMTP configuration in .env.`,
+      `Failed to send verification email via SMTP (${error.message}). Note: Render free tier blocks outbound SMTP ports; set RESEND_API_KEY to send via HTTPS.`,
       502,
       'EMAIL_SEND_FAILED'
     );
